@@ -34,6 +34,7 @@
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--y);color:var(--k);font:16px/1.45 Rubik,system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:560px;margin:0 auto;padding:20px max(4vw,16px) 48px}
+.tg .wrap{padding-bottom:24px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .tag{font:900 13px Rubik,sans-serif;background:var(--k);color:var(--y);padding:7px 12px;transform:rotate(-2deg);display:inline-block}
 .mute{width:44px;height:44px;border:3px solid var(--k);background:var(--w);box-shadow:3px 3px 0 var(--k);cursor:pointer;display:grid;place-items:center}
@@ -193,6 +194,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--b);outline-offs
   <p class="note">Меню і ціни — Маркетопт, піци по 450 г.</p>
 </div>
 
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
 {
 /* Меню Маркетопт: [назва, ціна 450 г, ціна XXL або null, тип, склад] */
@@ -219,6 +221,10 @@ let pizzas=load("pizzas",DEF.map(([n,p,x,t,d])=>({n,p,x,t,d,on:true})));
 let names=load("names",[]),people=load("people",4),hungry=load("hungry",false),sound=load("sound",true);
 let order=[],theta=0,spinning=false,rolling=false,payer=-1;
 const $=id=>document.getElementById(id);
+/* Telegram Mini App: усе нижче працює лише всередині Telegram, на сайті tg=null */
+const tg=window.Telegram?.WebApp?.initData?window.Telegram.WebApp:null;
+const tgDo=f=>{try{tg&&f(tg)}catch(e){}};
+const hap=k=>tgDo(t=>k==="win"?t.HapticFeedback.notificationOccurred("success"):k==="tick"?t.HapticFeedback.selectionChanged():t.HapticFeedback.impactOccurred("medium"));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uah=n=>Math.round(n).toLocaleString("uk-UA")+" ₴";
 const pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -249,7 +255,16 @@ function shareText(){
  return t+" Крутни і ти:";
 }
 function toast(m){const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),2200)}
+async function tgShare(text){
+ /* 1) гарне повідомлення з кнопкою через бота (api/share.js) */
+ try{const r=await fetch("/api/share",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:tg.initData,text})});
+  const j=await r.json();if(r.ok&&j.id&&tg.isVersionAtLeast("8.0")){tg.shareMessage(j.id);return}}catch(e){}
+ /* 2) запасний варіант без бота: стандартне вікно «переслати» */
+ const link="https://pizza-random.vercel.app/";
+ tg.openTelegramLink("https://t.me/share/url?url="+encodeURIComponent(link)+"&text="+encodeURIComponent(text));
+}
 async function share(where){
+ if(tg){track("share",{where,pizza:lastPizza||"",payer:payer>=0?1:0,tg:1});hap("go");return tgShare(shareText().replace(/ Крутни і ти:$/,""))}
  const url=location.origin&&location.origin!=="null"?location.origin+location.pathname:location.href;
  const text=shareText();track("share",{where,pizza:lastPizza||"",payer:payer>=0?1:0});
  try{if(navigator.share){await navigator.share({title:"Яку піцу ми сьогодні їмо?",text,url});return}}catch(e){if(e&&e.name==="AbortError")return}
@@ -309,15 +324,15 @@ function spin(diff=false){
  if(!L.length){setVerdict("Колесо порожнє","Обери піци",[],"wait");return}
  const ok=L.map((p,j)=>j).filter(j=>!diff||!order.some(o=>o.n===L[j].n));
  if(!ok.length){toast("Інших піц на колесі немає");return}
- spinning=true;$("spinBtn").disabled=true;$("diffBtn").disabled=true;payer=-1;$("payout").innerHTML="";$("shareBtn2").hidden=true;renderNames();
+ spinning=true;hap("go");tgDo(t=>t.MainButton.showProgress(false));$("spinBtn").disabled=true;$("diffBtn").disabled=true;payer=-1;$("payout").innerHTML="";$("shareBtn2").hidden=true;renderNames();
  setVerdict("Крутимо…","…",[],"wait");
  const n=L.length,a=Math.PI*2/n,i=ok[Math.floor(Math.random()*ok.length)],TAU=Math.PI*2;
  const tgt=-(i+.5)*a+(Math.random()-.5)*a*.7,t0=theta;
  const delta=TAU*7+(((tgt-t0)%TAU)+TAU)%TAU,dur=reduce?60:5200,start=performance.now();let last=-1;
  const step=now=>{const p=Math.min(1,(now-start)/dur),e=1-Math.pow(1-p,4);theta=t0+delta*e;
   const idx=Math.floor((((-theta)%TAU)+TAU)%TAU/a);
-  if(idx!==last){if(last>=0){beep(1000,.025,"square",.03);kick=-.3}last=idx}
-  if(p<1)requestAnimationFrame(step);else{spinning=false;$("spinBtn").disabled=false;$("diffBtn").disabled=false;win(L[i],diff)}};
+  if(idx!==last){if(last>=0){beep(1000,.025,"square",.03);hap("tick");kick=-.3}last=idx}
+  if(p<1)requestAnimationFrame(step);else{spinning=false;tgDo(t=>t.MainButton.hideProgress());$("spinBtn").disabled=false;$("diffBtn").disabled=false;win(L[i],diff)}};
  requestAnimationFrame(step);
 }
 function win(p,diff){
@@ -327,7 +342,7 @@ function win(p,diff){
  }else{order=[{n:p.n,p:p.p,q:n}];
   setVerdict(pick(LBL),p.n,[[`${n} × 450 г`,0],[uah(p.p*n),0],[`на ${people} ${ppl2(people)}`,1]],"win",p.d||"")}
  lastPizza=orderLine();$("shareBtn").hidden=false;updDiff();track("spin",{pizza:p.n,diff:diff?1:0,people});
- renderOrder();fanfare();confetti();
+ renderOrder();fanfare();confetti();hap("win");
  document.querySelector(".verdict").classList.remove("shake");void document.body.offsetWidth;document.querySelector(".verdict").classList.add("shake");
 }
 
@@ -399,8 +414,8 @@ $("oneBtn").onclick=()=>{
  if(names.length<2){$("payout").innerHTML="<span>Додай хоча б двох людей.</span>";return}
  rolling=true;payer=-1;renderNames();const w=Math.floor(Math.random()*names.length),steps=names.length*4+w;let s=0;
  $("payout").innerHTML="<span>Шукаємо спонсора…</span>";
- const tick=()=>{$("names").querySelectorAll(".chip").forEach((c,j)=>c.classList.toggle("hot",j===s%names.length));beep(500+s*10,.04,"square",.03);
-  if(s<steps){s++;setTimeout(tick,reduce?5:50+s*s*.9)}else{rolling=false;payer=w;renderNames();fanfare();confetti();$("shareBtn2").hidden=false;track("payer_roll",{people:names.length});
+ const tick=()=>{$("names").querySelectorAll(".chip").forEach((c,j)=>c.classList.toggle("hot",j===s%names.length));beep(500+s*10,.04,"square",.03);hap("tick");
+  if(s<steps){s++;setTimeout(tick,reduce?5:50+s*s*.9)}else{rolling=false;payer=w;renderNames();fanfare();hap("win");confetti();$("shareBtn2").hidden=false;track("payer_roll",{people:names.length});
    $("payout").innerHTML=`<b>${esc(names[w])}!</b><span>${order.length?esc(uah(sum()))+" з тебе. ":""}${esc(pick(PAY))}</span>`;
    $("payCard").classList.remove("shake");void document.body.offsetWidth;$("payCard").classList.add("shake")}};
  tick();
@@ -408,6 +423,15 @@ $("oneBtn").onclick=()=>{
 $("oneBtn").addEventListener("click",()=>beep(1,.001));
 
 $("shareBtn").onclick=()=>share("verdict");$("shareBtn2").onclick=()=>share("payer");
+if(tg){
+ tgDo(t=>t.ready());tgDo(t=>t.expand());
+ tgDo(t=>t.setHeaderColor("#FFE600"));tgDo(t=>t.setBackgroundColor("#FFE600"));
+ tgDo(t=>t.disableVerticalSwipes());/* щоб свайп по колесу не закривав апку */
+ document.documentElement.classList.add("tg");
+ document.querySelectorAll(".share").forEach(b=>b.textContent="Надіслати в чат");
+ const me=tg.initDataUnsafe?.user?.first_name;if(me&&!names.length)names.push(me.slice(0,24));
+ tgDo(t=>{t.MainButton.setParams({text:"ТИЦЬ 🍕",color:"#111111",text_color:"#FFE600",is_visible:true});t.MainButton.onClick(()=>$("spinBtn").click())});
+}
 renderMute();renderPizzas();renderNeed();renderNames();
 requestAnimationFrame(loop);
 document.fonts?.ready.then(()=>buildArt());

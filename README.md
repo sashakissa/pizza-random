@@ -21,7 +21,7 @@ og.png       — превʼю для соцмереж (1200×630)
 icon-*.png, apple-touch-icon.png, manifest.webmanifest — іконка для «На головний екран»
 ```
 
-Збирати нічого не треба, бекенду немає.
+Збирати нічого не треба. Бекенд — лише одна функція `api/share.js` для Telegram.
 
 ## Локально
 
@@ -43,6 +43,14 @@ npx serve .
 
 - **Превʼю:** `og:image` вказує на https://pizza-random.vercel.app/og.png — при зміні домену онови адресу.
 - **Статистика:** у коді є функція `track()`, вона шле події `spin`, `payer_roll`, `split`, `share`. Працює з Umami, Plausible або Vercel Analytics: досить додати їхній скрипт у `<head>`.
+
+## Telegram Mini App
+
+Той самий сайт відкривається всередині Telegram через бота. Поза Telegram нічого не змінюється.
+
+- У Telegram: вібрація на колесі, кнопка «ТИЦЬ 🍕» знизу, ім'я користувача одразу в «Хто платить», кнопка «Надіслати в чат».
+- `api/share.js` — serverless-функція Vercel: перевіряє `initData` і готує повідомлення з кнопкою «Крутнути колесо» (`savePreparedInlineMessage`). Якщо бот не налаштований, відкривається стандартне вікно «переслати».
+- Змінні оточення у Vercel: `BOT_TOKEN` (з @BotFather), `APP_SHORT_NAME` (short name з `/newapp`, за замовчуванням `spin`).
 
 ## Що змінювати
 
